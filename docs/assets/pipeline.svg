@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-label="PrismShade frame pipeline">
+   <defs>
+      <linearGradient id="box" x1="0" y1="0" x2="0" y2="1">
+         <stop offset="0" stop-color="#2c4aa3"/>
+         <stop offset="1" stop-color="#1b2f7a"/>
+      </linearGradient>
+      <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+         <path d="M0,0 L10,5 L0,10 z" fill="#8fb0ff"/>
+      </marker>
+   </defs>
+   <style>
+      .t { font-family: 'SF Pro Text','Helvetica Neue',Arial,sans-serif; fill: #ffffff; font-size: 22px; font-weight: 700; text-anchor: middle; }
+      .s { font-family: 'SF Pro Text','Helvetica Neue',Arial,sans-serif; fill: #c9d8ff; font-size: 15px; text-anchor: middle; }
+      .h { font-family: 'SF Pro Text','Helvetica Neue',Arial,sans-serif; fill: #5a6aa3; font-size: 15px; text-anchor: middle; }
+   </style>
+
+   <g fill="url(#box)" stroke="#8fb0ff" stroke-opacity="0.6" stroke-width="1.5">
+      <rect x="20" y="70" width="210" height="130" rx="18"/>
+      <rect x="280" y="70" width="210" height="130" rx="18"/>
+      <rect x="540" y="70" width="210" height="130" rx="18"/>
+      <rect x="800" y="70" width="210" height="130" rx="18"/>
+      <rect x="1060" y="70" width="200" height="130" rx="18"/>
+   </g>
+   <g stroke="#8fb0ff" stroke-width="3" marker-end="url(#arrow)">
+      <line x1="232" y1="135" x2="276" y2="135"/>
+      <line x1="492" y1="135" x2="536" y2="135"/>
+      <line x1="752" y1="135" x2="796" y2="135"/>
+      <line x1="1012" y1="135" x2="1056" y2="135"/>
+   </g>
+
+   <text class="t" x="125" y="125">Roblox</text>
+   <text class="s" x="125" y="155">renders a frame</text>
+   <text class="t" x="385" y="125">Hooks</text>
+   <text class="s" x="385" y="155">CAMetalLayer, drawables,</text>
+   <text class="s" x="385" y="175">encoders</text>
+   <text class="t" x="645" y="125">Effects</text>
+   <text class="s" x="645" y="155">ReShade FX, depth,</text>
+   <text class="s" x="645" y="175">color, optional neural</text>
+   <text class="t" x="905" y="125">Overlay</text>
+   <text class="s" x="905" y="155">F8 panel, presets,</text>
+   <text class="s" x="905" y="175">on-screen display</text>
+   <text class="t" x="1160" y="125">Display</text>
+   <text class="s" x="1160" y="155">the frame you see</text>
+
+   <text class="h" x="125" y="240">the game itself</text>
+   <text class="h" x="385" y="240">engine/hooking</text>
+   <text class="h" x="645" y="240">engine/renderpass, engine/reshade</text>
+   <text class="h" x="905" y="240">ui/</text>
+</svg>

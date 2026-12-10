@@ -1,0 +1,31 @@
+[package]
+name = "prismshade-games"
+version = "0.1.0"
+description = "PrismShade game library"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[lib]
+name = "prismshade_games_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+prismshade-launcher = { path = "../../launcher/src-tauri" }
+tauri = { version = "2", features = ["image-png", "macos-private-api", "protocol-asset"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+plist = "1"
+
+# Same reason as the launcher: stripping can leave a Mach-O that dyld refuses to load.
+[profile.release]
+codegen-units = 1
+lto = true
+strip = "none"
+
+[profile.release.build-override]
+strip = "none"

@@ -1,0 +1,65 @@
+# Cases for removing what identifies a person from diagnostic text. They are read by the
+# launcher (launcher/src-tauri/src/log_scrub.rs) and by the runtime
+# (tests/unit/PSDiagnosticsTests.mm), so the two stay the same. A key=value line before the
+# cases says who the person is, "|" separating several names. A case is an input, a tab and what
+# it must become.
+home=/Users/alex
+people=alex|Alex Rivera
+hosts=Alexs-MacBook-Pro|Alex's MacBook Pro
+
+/Users/alex/Library/Logs/PrismShade/global.log	~/Library/Logs/PrismShade/global.log
+opened /Users/alex	opened ~
+Home is /Users/alex.	Home is ~.
+/Users/alexander/Documents	/Users/user/Documents
+/Users/alex-backup/x	/Users/user/x
+/Users/sam/Desktop	/Users/user/Desktop
+/Users/Shared/PrismShade	/Users/Shared/PrismShade
+copied /Users/alex/a to /Users/pat/b	copied ~/a to /Users/user/b
+/private/var/folders/zz/abc/T/prismshade	/private/var/folders/zz/abc/T/prismshade
++   12.345 scene      config at /Users/alex/Library/Application Support/PrismShade/config.ini	+   12.345 scene      config at ~/Library/Application Support/PrismShade/config.ini
+/Volumes/Alex SSD/Games/Roblox	/Volumes/volume/Games/Roblox
+/Volumes/Macintosh HD/Applications/Roblox.app	/Volumes/Macintosh HD/Applications/Roblox.app
+user alex logged in	user user logged in
+Alex's session	user's session
+alexa skill	alexa skill
+ghost alexandra	ghost alexandra
+Alex Rivera signed in	user signed in
+on Alexs-MacBook-Pro.local now	on host.local now
+Alex's MacBook Pro	host
+ALEXS-MACBOOK-PRO	host
+ticket=SECRET123&x=1	ticket=REDACTED&x=1
+token: abcDEF.12 then	token: REDACTED then
+Authorization: Bearer abc	Authorization: REDACTED
+.ROBLOSECURITY=_|WARNING-x; end	.ROBLOSECURITY=REDACTED; end
+userId=123456 joined	userId=REDACTED joined
+username=bob	username=REDACTED
+{"userId":98765,"username":"CoolPlayer","displayName":"Cool"}	{"userId":REDACTED,"username":"REDACTED","displayName":"REDACTED"}
+Serial Number (system): C02XYZ12345	Serial Number (system): REDACTED
+Hardware UUID: 8A2F1C6E-0000-4000-8000-123456789ABC	Hardware UUID: REDACTED
+mouserid is a word	mouserid is a word
+contact alex@example.com for help	contact EMAIL for help
+mail jo.smith+tag@mail.example.co.uk now	mail EMAIL now
+icon@2x.png loaded	icon@2x.png loaded
+RENDERING Vibrance@Vibrance.fx, MXAO@qUINT_mxao.fx	RENDERING Vibrance@Vibrance.fx, MXAO@qUINT_mxao.fx
+TECHNIQUE Tonemap@Tonemap.FX off (timeout)	TECHNIQUE Tonemap@Tonemap.FX off (timeout)
+included Common@Shared.fxh	included Common@Shared.fxh
+write to pat@studio.fm today	write to EMAIL today
+@property selector	@property selector
+connected to 128.116.55.12:53640	connected to IP:53640
+version 0.743.0.7431134 ready	version 0.743.0.7431134 ready
+macOS 15.1.2 build 24B83	macOS 15.1.2 build 24B83
+999.1.1.1 is not an address	999.1.1.1 is not an address
+en0 mac a4:83:e7:12:34:56 up	en0 mac MAC up
+a4-83-e7-12-34-56	MAC
+time 12:34:56 done	time 12:34:56 done
+deadbeef:00:11:22:33:44:55	deadbeef:00:11:22:33:44:55
+launching for alex at /Users/alex/Library from 10.0.0.12 (alex@example.com)	launching for user at ~/Library from IP (EMAIL)
+Join.ashx?ticketVersion=2&ticket={\"UserId\"%3a2228760992%2c\"UserName\"%3a\"pat\"%2c\"GameId\"%3a\"x\"}	Join.ashx?ticketVersion=2&ticket=REDACTED
+launch ticket={"UserId":1,"Sig":"abc def"} and more	launch ticket=REDACTED
+avatar-fetch%2f%3fplaceId%3d142823291%26userId%3d2228760992\"%2c\"GameId\"	avatar-fetch%2f%3fplaceId%3d142823291%26userId%3dREDACTED\"%2c\"GameId\"
+{\"UserId\"%3a2228760992%2c\"UserName\"%3a\"pat\"%2c\"DisplayName\"%3a\"Star\"%2c\"CharacterAppearanceId\"%3a2228760992%2c\"AlternateName\"%3anull%2c\"JoinTypeId\"%3a10}	{\"UserId\"%3aREDACTED%2c\"UserName\"%3a\"REDACTED\"%2c\"DisplayName\"%3a\"REDACTED\"%2c\"CharacterAppearanceId\"%3aREDACTED%2c\"AlternateName\"%3aREDACTED%2c\"JoinTypeId\"%3a10}
+place%3d1&userId%3d2228760992	place%3d1&userId%3dREDACTED
+placeid:142823291, userid:2228760992, universeid:66654135	placeid:142823291, userid:REDACTED, universeid:66654135
+PlaceId\"%3a142823291%2c\"UniverseId\"%3a66654135	PlaceId\"%3a142823291%2c\"UniverseId\"%3a66654135
+nothing to hide here	nothing to hide here
+	

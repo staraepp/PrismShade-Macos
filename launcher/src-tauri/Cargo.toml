@@ -1,0 +1,85 @@
+[package]
+name = "prismshade-launcher"
+version = "0.4.0"
+description = "PrismShade launcher"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[lib]
+name = "prismshade_launcher_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api", "protocol-asset"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+plist = "1"
+libc = "0.2"
+base64 = "0.22"
+sha2 = "0.10"
+tauri-plugin-dialog = "2"
+objc2 = "0.6"
+block2 = "0.6"
+dispatch2 = { version = "0.3", default-features = false, features = ["std", "objc2"] }
+objc2-core-audio = { version = "0.3", default-features = false, features = [
+   "std",
+   "AudioHardware",
+   "block2",
+   "dispatch2",
+   "objc2",
+   "objc2-core-audio-types",
+   "objc2-foundation",
+] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = [
+   "std",
+   "CoreAudioBaseTypes",
+   "objc2",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+   "std",
+   "NSArray",
+   "NSDictionary",
+   "NSError",
+   "NSFileManager",
+   "NSKeyValueCoding",
+   "NSObject",
+   "NSString",
+   "NSURL",
+   "NSUUID",
+   "NSValue",
+] }
+objc2-web-kit = { version = "0.3", default-features = false, features = [
+   "std",
+   "WKNavigation",
+   "WKWebView",
+   "WKWebViewConfiguration",
+   "WKWebsiteDataStore",
+   "block2",
+   "objc2-app-kit",
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+   "std",
+   "NSGlassEffectView",
+   "NSResponder",
+   "NSRunningApplication",
+   "NSView",
+   "NSWindow",
+   "libc",
+   "objc2-core-foundation",
+] }
+
+# Stripping is off, including cargo's default debug-info strip: on macOS 27 it
+# can leave a Mach-O with a misaligned LINKEDIT string pool that dyld refuses
+# to load, which broke the proc-macro dylibs.
+[profile.release]
+codegen-units = 1
+lto = true
+strip = "none"
+
+[profile.release.build-override]
+strip = "none"

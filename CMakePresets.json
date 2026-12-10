@@ -1,0 +1,164 @@
+{
+   "version": 6,
+   "cmakeMinimumRequired": {
+      "major": 3,
+      "minor": 28,
+      "patch": 0
+   },
+   "configurePresets": [
+      {
+         "name": "development",
+         "displayName": "Development",
+         "generator": "Unix Makefiles",
+         "binaryDir": "${sourceDir}/out/${presetName}",
+         "cacheVariables": {
+            "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+            "BUILD_TESTING": "ON",
+            "PS_BUILD_PROFILE": "development"
+         }
+      },
+      {
+         "name": "release",
+         "displayName": "Release",
+         "inherits": "development",
+         "binaryDir": "${sourceDir}/out/${presetName}",
+         "cacheVariables": {
+            "CMAKE_BUILD_TYPE": "Release",
+            "BUILD_TESTING": "OFF",
+            "PS_BUILD_PROFILE": "release"
+         }
+      },
+      {
+         "name": "probe",
+         "displayName": "Probe",
+         "inherits": "development",
+         "binaryDir": "${sourceDir}/out/${presetName}",
+         "cacheVariables": {
+            "PRISMSHADE_PROBE_BUILD": "ON",
+            "PS_BUILD_PROFILE": "probe"
+         }
+      },
+      {
+         "name": "strict",
+         "displayName": "Strict verification",
+         "inherits": "development",
+         "binaryDir": "${sourceDir}/out/${presetName}",
+         "cacheVariables": {
+            "PRISMSHADE_STRICT_WARNINGS": "ON",
+            "PS_BUILD_PROFILE": "strict"
+         }
+      },
+      {
+         "name": "universal",
+         "displayName": "Universal runtime for the launcher",
+         "inherits": "strict",
+         "binaryDir": "${sourceDir}/out/${presetName}",
+         "cacheVariables": {
+            "PRISMSHADE_ARCHITECTURES": "arm64;x86_64",
+            "BUILD_TESTING": "OFF",
+            "PS_BUILD_PROFILE": "universal"
+         }
+      },
+      {
+         "name": "x86_64",
+         "displayName": "x86_64 host checks, run under Rosetta on Apple silicon",
+         "inherits": "strict",
+         "binaryDir": "${sourceDir}/out/${presetName}",
+         "cacheVariables": {
+            "PRISMSHADE_ARCHITECTURES": "x86_64",
+            "PS_BUILD_PROFILE": "x86_64"
+         }
+      },
+      {
+         "name": "tsan",
+         "displayName": "Thread Sanitizer host checks",
+         "inherits": "development",
+         "binaryDir": "${sourceDir}/out/${presetName}",
+         "cacheVariables": {
+            "PRISMSHADE_THREAD_SANITIZER": "ON",
+            "PS_BUILD_PROFILE": "tsan"
+         }
+      },
+      {
+         "name": "asan",
+         "displayName": "Address and Undefined Behavior Sanitizer host checks",
+         "inherits": "development",
+         "binaryDir": "${sourceDir}/out/${presetName}",
+         "cacheVariables": {
+            "PRISMSHADE_ADDRESS_SANITIZER": "ON",
+            "PS_BUILD_PROFILE": "asan"
+         }
+      }
+   ],
+   "buildPresets": [
+      {
+         "name": "development",
+         "configurePreset": "development"
+      },
+      {
+         "name": "release",
+         "configurePreset": "release"
+      },
+      {
+         "name": "probe",
+         "configurePreset": "probe"
+      },
+      {
+         "name": "strict",
+         "configurePreset": "strict"
+      },
+      {
+         "name": "universal",
+         "configurePreset": "universal"
+      },
+      {
+         "name": "x86_64",
+         "configurePreset": "x86_64"
+      },
+      {
+         "name": "tsan",
+         "configurePreset": "tsan"
+      },
+      {
+         "name": "asan",
+         "configurePreset": "asan"
+      }
+   ],
+   "testPresets": [
+      {
+         "name": "development",
+         "configurePreset": "development",
+         "output": {
+            "outputOnFailure": true
+         }
+      },
+      {
+         "name": "strict",
+         "configurePreset": "strict",
+         "output": {
+            "outputOnFailure": true
+         }
+      },
+      {
+         "name": "x86_64",
+         "configurePreset": "x86_64",
+         "output": {
+            "outputOnFailure": true
+         }
+      },
+      {
+         "name": "tsan",
+         "configurePreset": "tsan",
+         "output": {
+            "outputOnFailure": true
+         }
+      },
+      {
+         "name": "asan",
+         "configurePreset": "asan",
+         "output": {
+            "outputOnFailure": true
+         }
+      }
+   ]
+}

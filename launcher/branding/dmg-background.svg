@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 660 400">
+   <!-- Finder draws the icon labels in black or white depending on the
+        viewer's appearance, so the area under them stays mid-blue, where both
+        read at about 4.5:1. -->
+   <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+         <stop offset="0" stop-color="#3a78e4"/>
+         <stop offset="0.5" stop-color="#3a6ad9"/>
+         <stop offset="1" stop-color="#5a54d6"/>
+      </linearGradient>
+
+      <filter id="blur" x="-50%" y="-50%" width="200%" height="200%">
+         <feGaussianBlur stdDeviation="40"/>
+      </filter>
+
+      <filter id="lift" x="-30%" y="-30%" width="160%" height="160%">
+         <feGaussianBlur stdDeviation="5"/>
+      </filter>
+   </defs>
+
+   <rect width="660" height="400" fill="url(#sky)"/>
+
+   <g filter="url(#blur)">
+      <circle cx="90" cy="60" r="120" fill="#6fb3ff" opacity="0.45"/>
+      <circle cx="600" cy="360" r="140" fill="#8a5cf0" opacity="0.5"/>
+      <circle cx="560" cy="40" r="90" fill="#5fd4ff" opacity="0.25"/>
+   </g>
+
+   <g font-family="Jua" fill="#ffffff" text-anchor="middle">
+      <text x="330" y="52" font-size="16" opacity="0.85">Almost there!</text>
+      <text x="330" y="84" font-size="27">Drag PrismShade to Applications</text>
+   </g>
+
+   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 262 214 C 300 168, 360 168, 398 206" stroke="#0e1c5c" stroke-opacity="0.35" stroke-width="12" transform="translate(0 4)" filter="url(#lift)"/>
+      <path d="M 378 204 L 400 209 L 404 186" stroke="#0e1c5c" stroke-opacity="0.35" stroke-width="12" transform="translate(0 4)" filter="url(#lift)"/>
+      <path d="M 262 214 C 300 168, 360 168, 398 206" stroke="#ffffff" stroke-width="11"/>
+      <path d="M 378 204 L 400 209 L 404 186" stroke="#ffffff" stroke-width="11"/>
+   </g>
+
+   <rect x="118" y="346" width="424" height="30" rx="15" fill="#0b1650" fill-opacity="0.4"/>
+   <text x="330" y="366" font-family="Jua" font-size="13" fill="#ffffff" text-anchor="middle">First launch: System Settings &gt; Privacy &amp; Security &gt; Open Anyway</text>
+</svg>

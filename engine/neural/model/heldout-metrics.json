@@ -1,0 +1,12 @@
+{
+  "samples": 179028,
+  "mse": 0.00010368091785765889,
+  "baseline_mse": 0.003158358056561494,
+  "mae": 0.004498704295261555,
+  "relative_mse_reduction": 0.9671725257235285,
+  "data_sha256": "a18c25e604c970ec8e9a0d4985ba878d3f4b9849de11b12a6799d1788a515b8f",
+  "weights_sha256": "3cdb2030d6c9b7f09484a8e01f79dac43e2130f743cd0ec66068c006093f407b",
+  "training_dataset_distinct": true,
+  "scope": "separate camera orbit/elevations of same fixed procedural world, not unseen geometry or lighting",
+  "trained_network": true
+}

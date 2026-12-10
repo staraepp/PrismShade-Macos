@@ -1,0 +1,541 @@
+#!/bin/bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+COMMAND="${1:-help}"
+PROFILE="${PS_PROFILE:-development}"
+BUILD_DIRECTORY="$PROJECT_ROOT/out/$PROFILE"
+
+configure() {
+   source "$PROJECT_ROOT/build/loaders/select.sh"
+   cmake --preset "$PROFILE" -S "$PROJECT_ROOT" -DMS_BUILD_PROFILE="$PROFILE" -DMS_LOADER="$LOADER_NAME"
+   ln -sfn "$BUILD_DIRECTORY/compile_commands.json" "$PROJECT_ROOT/compile_commands.json"
+}
+
+build() {
+   configure
+   cmake --build --preset "$PROFILE" --parallel
+}
+
+test_project() {
+   configure
+   cmake --build --preset "$PROFILE" --parallel
+   ctest --test-dir "$BUILD_DIRECTORY" --output-on-failure
+}
+
+verify() {
+   test_project
+   "$PROJECT_ROOT/tools/verify_repository.py" --root "$PROJECT_ROOT"
+   xcrun metal -fsyntax-only "$PROJECT_ROOT/engine/shader/shade.metal"
+
+   for script in \
+      "$PROJECT_ROOT"/build/*.sh \
+      "$PROJECT_ROOT"/build/loaders/*.sh \
+      "$PROJECT_ROOT"/build/loaders/*/*.sh \
+      "$PROJECT_ROOT"/tools/*
+   do
+      if [[ -f "$script" ]] && head -n 1 "$script" | grep -q "bash"; then
+         bash -n "$script"
+      fi
+   done
+
+   for script in "$PROJECT_ROOT"/build/loaders/*/*.pl; do
+      perl -c "$script"
+   done
+}
+
+run() {
+   exec "$PROJECT_ROOT/build/dev-run.sh" "${@:2}"
+}
+
+# Renders the overlay in a small Metal host with the dylib inserted and writes a
+# PNG, so UI changes can be seen without Roblox. Interface preferences and the
+# ReShade folder come from a throwaway home directory, so the devs' own
+# settings and presets are never touched. PS_FX_EFFECT_PATHS and PS_FX_PRESET
+# point the preview at effects; they are compiled without a game frame.
+# PS_PREVIEW_SUPPORT names a folder copied into the throwaway support folder
+# first, such as an interface.ini with backgrounds/ or themes/ beside it.
+preview() {
+   local page="${2:-home}"
+   local output="${3:-$BUILD_DIRECTORY/preview/$page.png}"
+   local preview_home
+
+   build
+   mkdir -p "$(dirname "$output")"
+   preview_home="$(mktemp -d)"
+
+   if [[ -n "${PS_PREVIEW_SUPPORT:-}" ]]; then
+      mkdir -p "$preview_home/Library/Application Support/PrismShade"
+      cp -R "$PS_PREVIEW_SUPPORT/." "$preview_home/Library/Application Support/PrismShade/"
+   fi
+
+   HOME="$preview_home" \
+   CFFIXED_USER_HOME="$preview_home" \
+   PS_FX_LIST_WITHOUT_FRAMES=1 \
+   PS_OVERLAY_VISIBLE=1 \
+   PS_OVERLAY_PAGE="$page" \
+   DYLD_INSERT_LIBRARIES="$BUILD_DIRECTORY/artifacts/PrismShade.dylib" \
+      "$BUILD_DIRECTORY/tests/prismshade_overlay_preview" "$output" "${PS_PREVIEW_FRAMES:-40}"
+
+   rm -rf "$preview_home"
+}
+
+LAUNCHER_DIRECTORY="$PROJECT_ROOT/launcher"
+LAUNCHER_OUTPUT="$PROJECT_ROOT/out/launcher"
+GAMES_DIRECTORY="$PROJECT_ROOT/games"
+GAMES_OUTPUT="$PROJECT_ROOT/out/games"
+
+build_info_value() {
+   sed -n "s/^#define $2 \"\(.*\)\"$/\1/p" "$1"
+}
+
+launcher_toolchain() {
+   if ! command -v cargo >/dev/null && [[ -x "$HOME/.cargo/bin/cargo" ]]; then
+      PATH="$HOME/.cargo/bin:$PATH"
+   fi
+
+   for tool in npm cargo; do
+      if ! command -v "$tool" >/dev/null; then
+         echo "error: the launcher needs $tool (Node.js, and Rust through rustup)" >&2
+         exit 1
+      fi
+   done
+
+   # npm records what it installed in node_modules/.package-lock.json, so a lockfile
+   # changed since then (a pull that adds a package) installs again.
+   local installed="$LAUNCHER_DIRECTORY/node_modules/.package-lock.json"
+
+   if [[ ! -f "$installed" || "$LAUNCHER_DIRECTORY/package-lock.json" -nt "$installed" ]]; then
+      (cd "$LAUNCHER_DIRECTORY" && npm ci)
+   fi
+}
+
+# The games app has its own packages but builds with the same toolchain and runtime.
+games_toolchain() {
+   launcher_toolchain
+
+   local installed="$GAMES_DIRECTORY/node_modules/.package-lock.json"
+
+   if [[ ! -f "$installed" || "$GAMES_DIRECTORY/package-lock.json" -nt "$installed" ]]; then
+      (cd "$GAMES_DIRECTORY" && npm ci)
+   fi
+}
+
+# Ad hoc by default. A release sets PS_SIGN_IDENTITY, and then every binary the app
+# carries is signed with that Developer ID, the hardened runtime and a secure
+# timestamp, which Apple's notary service requires of each one.
+sign_binary() {
+   if [[ -n "${PS_SIGN_IDENTITY:-}" ]]; then
+      codesign -f -s "$PS_SIGN_IDENTITY" --options runtime --timestamp "$1"
+   else
+      codesign -f -s - "$1"
+   fi
+}
+
+# Submits a file to Apple's notary service, waits for the verdict, and prints the
+# service's log when the file is not accepted.
+notarize() {
+   local file="$1"
+   local result status submission
+
+   result="$(xcrun notarytool submit "$file" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json)"
+   status="$(python3 -c 'import json, sys; print(json.load(sys.stdin).get("status", ""))' <<< "$result")"
+   submission="$(python3 -c 'import json, sys; print(json.load(sys.stdin).get("id", ""))' <<< "$result")"
+
+   if [[ "$status" != "Accepted" ]]; then
+      echo "error: the notary service answered '${status:-nothing}' for $(basename "$file") (submission $submission)" >&2
+      xcrun notarytool log "$submission" --keychain-profile "$NOTARY_PROFILE" >&2 || true
+      exit 1
+   fi
+
+   echo "Notarized $(basename "$file"): submission $submission"
+}
+
+# The ticket can take a few seconds to reach Apple's servers after an acceptance.
+staple() {
+   local attempt
+
+   for attempt in 1 2 3 4 5; do
+      if xcrun stapler staple "$1"; then
+         xcrun stapler validate "$1"
+
+         return
+      fi
+
+      sleep 20
+   done
+
+   echo "error: Apple has no ticket for $(basename "$1") to staple after five tries" >&2
+   exit 1
+}
+
+# Every Mach-O file in the app must carry the release identity, the hardened runtime and a
+# secure timestamp, or the notary service refuses the whole app.
+release_check_signatures() {
+   local app="$1"
+   local checked=0
+   local file details
+
+   while IFS= read -r file; do
+      if ! file "$file" | grep -q "Mach-O"; then
+         continue
+      fi
+
+      details="$(codesign -dvv "$file" 2>&1)"
+      checked=$((checked + 1))
+
+      if ! grep -q "^Authority=$PS_SIGN_IDENTITY\$" <<< "$details" \
+         || ! grep -q "flags=.*runtime" <<< "$details" \
+         || ! grep -q "^Timestamp=" <<< "$details"; then
+         echo "error: ${file#"$app"/} is not signed with $PS_SIGN_IDENTITY, the hardened runtime and a timestamp" >&2
+         exit 1
+      fi
+   done < <(find "$app" -type f)
+
+   codesign --verify --deep --strict "$app"
+   echo "Signatures checked: $checked Mach-O files and the app seal"
+}
+
+# A notarized, stapled disk image of the universal launcher, signed with a Developer ID. It needs
+# credentials made once with: xcrun notarytool store-credentials "$PS_NOTARY_PROFILE"
+# (default profile name: prismshade). Nothing secret is read or stored by this script.
+# PS_NOTARY_DRY_RUN=1 rehearses everything except Apple's part (no credentials, no upload, no
+# stapling) and names the image NOT_NOTARIZED, so it cannot pass for a release.
+launcher_release() {
+   NOTARY_PROFILE="${PS_NOTARY_PROFILE:-prismshade}"
+   local dry_run="${PS_NOTARY_DRY_RUN:-}"
+
+   if [[ -z "${PS_SIGN_IDENTITY:-}" ]]; then
+      local identities
+      identities="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p')"
+
+      if [[ "$(grep -c . <<< "$identities")" -ne 1 ]]; then
+         echo "error: set PS_SIGN_IDENTITY to one Developer ID Application identity; found:" >&2
+         echo "${identities:-  none}" >&2
+         exit 1
+      fi
+
+      PS_SIGN_IDENTITY="$identities"
+   fi
+
+   export PS_SIGN_IDENTITY
+
+   # Checked first, so a missing credential costs seconds and not a build.
+   if [[ -z "$dry_run" ]] && ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" > /dev/null 2>&1; then
+      echo "error: no working notary credentials in the keychain profile '$NOTARY_PROFILE'." >&2
+      echo "       Create them once: xcrun notarytool store-credentials \"$NOTARY_PROFILE\" --apple-id <Apple ID> --team-id <Team ID>" >&2
+      exit 1
+   fi
+
+   launcher_toolchain
+   launcher_universal_target
+   launcher_stage
+
+   local config="$LAUNCHER_DIRECTORY/src-tauri/tauri.conf.json"
+   local bundle="$LAUNCHER_OUTPUT/target/universal-apple-darwin/release/bundle"
+   local app="$bundle/macos/PrismShade.app"
+   local dmg_directory="$bundle/dmg"
+   local version
+   version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$config")"
+   local dmg="$dmg_directory/PrismShade_${version}_universal.dmg"
+
+   if [[ -n "$dry_run" ]]; then
+      dmg="$dmg_directory/PrismShade_${version}_universal_NOT_NOTARIZED.dmg"
+   fi
+
+   local work="$LAUNCHER_OUTPUT/notarization"
+   local overrides
+
+   overrides="$(python3 -c 'import json, sys; print(json.dumps({"bundle": {"macOS": {"signingIdentity": sys.argv[1], "hardenedRuntime": True, "entitlements": "./Entitlements.plist"}}}))' "$PS_SIGN_IDENTITY")"
+
+   rm -rf "$bundle" "$work"
+   mkdir -p "$work"
+   (cd "$LAUNCHER_DIRECTORY" && npm run tauri build -- --target universal-apple-darwin --config "$overrides")
+
+   release_check_signatures "$app"
+
+   if [[ -z "$dry_run" ]]; then
+      ditto -c -k --keepParent "$app" "$work/PrismShade.app.zip"
+      notarize "$work/PrismShade.app.zip"
+      staple "$app"
+   fi
+
+   # Tauri's own disk image holds the app as it was before stapling, so the image is made
+   # again with Tauri's script and the layout in tauri.conf.json around the stapled app.
+   local dmg_arguments
+   dmg_arguments="$(python3 - "$config" "$LAUNCHER_DIRECTORY/src-tauri" <<'PYTHON'
+import json, shlex, sys
+config = json.load(open(sys.argv[1]))
+dmg = config["bundle"]["macOS"]["dmg"]
+name = config["productName"]
+args = ["--volname", name, "--icon", name + ".app", str(dmg["appPosition"]["x"]), str(dmg["appPosition"]["y"]),
+        "--app-drop-link", str(dmg["applicationFolderPosition"]["x"]), str(dmg["applicationFolderPosition"]["y"]),
+        "--window-size", str(dmg["windowSize"]["width"]), str(dmg["windowSize"]["height"]),
+        "--hide-extension", name + ".app", "--background", sys.argv[2] + "/" + dmg["background"]]
+print(" ".join(shlex.quote(a) for a in args))
+PYTHON
+)"
+
+   rm -f "$dmg"
+   (cd "$bundle/macos" && eval "\"$dmg_directory/bundle_dmg.sh\" $dmg_arguments --volicon \"$dmg_directory/icon.icns\" \"$dmg\" PrismShade.app")
+
+   codesign -s "$PS_SIGN_IDENTITY" --timestamp "$dmg"
+
+   if [[ -z "$dry_run" ]]; then
+      notarize "$dmg"
+      staple "$dmg"
+      spctl -a -t open --context context:primary-signature -vv "$dmg"
+   else
+      echo "Rehearsal: signed with $PS_SIGN_IDENTITY, NOT notarized, and not for testers."
+      codesign --verify --strict -vv "$dmg"
+   fi
+
+   echo "App: $app"
+   echo "Disk image: $dmg"
+}
+
+# The universal launcher links an x86_64 half as well as the host's.
+launcher_universal_target() {
+   for target in aarch64-apple-darwin x86_64-apple-darwin; do
+      if ! rustup target list --installed | grep -qx "$target"; then
+         echo "error: the universal launcher needs the Rust target $target (rustup target add $target)" >&2
+         exit 1
+      fi
+   done
+}
+
+# Verifies the runtime with the launcher's profile, strict by default as for
+# run, builds the universal runtime the launcher ships, then copies it, the clip
+# renderer and its build identity where the launcher bundles them. The checks run
+# on the host's architecture; PS_PROFILE=x86_64 runs them as x86_64 where Rosetta
+# is available.
+launcher_stage() {
+   local profile="${PS_PROFILE:-strict}"
+   local universal_directory="$PROJECT_ROOT/out/universal"
+   local build_info="$universal_directory/generated/PSBuildInfo.h"
+   local runtime_directory="$LAUNCHER_OUTPUT/runtime"
+   local dylib="$runtime_directory/PrismShade.dylib"
+   local renderer="$runtime_directory/prismshade-render"
+
+   PS_PROFILE="$profile" "$PROJECT_ROOT/tools/psdev" verify
+   PS_PROFILE=universal "$PROJECT_ROOT/tools/psdev" build
+
+   local built="$universal_directory/artifacts/PrismShade.dylib"
+   local built_renderer="$universal_directory/artifacts/prismshade-render"
+
+   # An Intel Mac loads the x86_64 slice and an Apple silicon Mac the arm64 one, so a
+   # runtime missing either would fail for those testers only.
+   for binary in "$built" "$built_renderer"; do
+      local slices
+      slices=" $(lipo -archs "$binary") "
+
+      if [[ "$slices" != *" arm64 "* || "$slices" != *" x86_64 "* ]]; then
+         echo "error: $(basename "$binary") is built for${slices}but the launcher ships arm64 and x86_64" >&2
+         exit 1
+      fi
+   done
+
+   # The launcher promises its minimumSystemVersion, so the runtime it bundles
+   # must load there too, in every slice. Checked before anything staged changes.
+   local runtime_minimum launcher_minimum
+   runtime_minimum="$(xcrun vtool -show-build "$built" | awk '$1 == "minos" { print $2 }' | sort -V | tail -n 1)"
+   launcher_minimum="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["bundle"]["macOS"]["minimumSystemVersion"])' \
+      "$LAUNCHER_DIRECTORY/src-tauri/tauri.conf.json")"
+
+   if [[ -z "$runtime_minimum" || "$(printf '%s\n%s\n' "$runtime_minimum" "$launcher_minimum" | sort -V | head -n 1)" != "$runtime_minimum" ]]; then
+      echo "error: the runtime needs macOS ${runtime_minimum:-(unknown)}, but the launcher supports macOS $launcher_minimum" >&2
+      exit 1
+   fi
+
+   mkdir -p "$runtime_directory"
+   cp "$built" "$dylib"
+   sign_binary "$dylib"
+   cp "$built_renderer" "$renderer"
+   sign_binary "$renderer"
+
+   printf '{\n   "version": "%s",\n   "revision": "%s",\n   "profile": "%s",\n   "sha256": "%s"\n}\n' \
+      "$(build_info_value "$build_info" PS_BUILD_VERSION)" \
+      "$(build_info_value "$build_info" PS_BUILD_REVISION)" \
+      "$(build_info_value "$build_info" PS_BUILD_PROFILE)" \
+      "$(shasum -a 256 "$dylib" | awk '{print $1}')" \
+      > "$runtime_directory/manifest.json"
+
+   echo "Staged runtime ($(lipo -archs "$dylib")): $(tr -d '\n' < "$runtime_directory/manifest.json")"
+}
+
+launcher_stage_if_missing() {
+   if [[ ! -f "$LAUNCHER_OUTPUT/runtime/manifest.json" ]]; then
+      launcher_stage
+   fi
+}
+
+# The launcher app in launcher/. Its build products stay under out/launcher.
+launcher() {
+   local launcher_command="${2:-help}"
+
+   case "$launcher_command" in
+      stage)
+         launcher_stage
+         ;;
+      dev)
+         launcher_toolchain
+         launcher_stage
+         cd "$LAUNCHER_DIRECTORY"
+         exec npm run tauri dev
+         ;;
+      test)
+         launcher_toolchain
+         launcher_stage_if_missing
+         (cd "$LAUNCHER_DIRECTORY" && npm run typecheck && npm test && npm run build)
+         (cd "$LAUNCHER_DIRECTORY/src-tauri" && cargo test)
+         ;;
+      build)
+         launcher_toolchain
+         launcher_universal_target
+         launcher_stage
+         (cd "$LAUNCHER_DIRECTORY" && npm run tauri build -- --target universal-apple-darwin)
+         echo "App: $LAUNCHER_OUTPUT/target/universal-apple-darwin/release/bundle/macos/PrismShade.app"
+         echo "Disk image: $(ls "$LAUNCHER_OUTPUT"/target/universal-apple-darwin/release/bundle/dmg/*.dmg)"
+         ;;
+      release)
+         launcher_release
+         ;;
+      *)
+         echo "usage: tools/psdev launcher {stage|dev|test|build|release}" >&2
+         exit 2
+         ;;
+   esac
+}
+
+# The PrismShade Games app in games/, a Steam-style library for any single-player Metal game.
+# It reuses the launcher's staged runtime and Rust core. Its build products stay under out/games.
+games() {
+   local games_command="${2:-help}"
+
+   case "$games_command" in
+      dev)
+         games_toolchain
+         launcher_stage
+         cd "$GAMES_DIRECTORY"
+         exec npm run tauri dev
+         ;;
+      test)
+         games_toolchain
+         launcher_stage_if_missing
+         (cd "$GAMES_DIRECTORY" && npm run typecheck && npm test && npm run build)
+         (cd "$GAMES_DIRECTORY/src-tauri" && cargo test)
+         ;;
+      build)
+         games_toolchain
+         launcher_universal_target
+         launcher_stage
+         (cd "$GAMES_DIRECTORY" && npm run tauri build -- --target universal-apple-darwin)
+         echo "App: $GAMES_OUTPUT/target/universal-apple-darwin/release/bundle/macos/PrismShade Games.app"
+         ;;
+      *)
+         echo "usage: tools/psdev games {dev|test|build}" >&2
+         exit 2
+         ;;
+   esac
+}
+
+loader() {
+   local loader_command="${2:-help}"
+
+   if [[ "$loader_command" == "list" ]]; then
+      for candidate in "$PROJECT_ROOT"/build/loaders/*/loader.sh; do
+         "$candidate" describe
+      done
+
+      return
+   fi
+
+   source "$PROJECT_ROOT/build/loaders/select.sh"
+
+   case "$loader_command" in
+      describe|status|prepare|unpersist)
+         exec "$LOADER_SCRIPT" "$loader_command"
+         ;;
+      persist|persistent-status)
+         # The runtime a normal launch of Roblox loads: the copy the launcher stages.
+         exec "$LOADER_SCRIPT" "$loader_command" \
+            "${3:-${INJECT_DYLIB:-$HOME/Library/Application Support/PrismShade/Runtime/PrismShade.dylib}}"
+         ;;
+      *)
+         echo "usage: tools/psdev loader {list|describe|status|prepare|persist [dylib]|unpersist|persistent-status [dylib]}" >&2
+         exit 2
+         ;;
+   esac
+}
+
+# Inspects a game bundle without launching it: signature, entitlements, architectures and
+# graphics clues, with the warnings PrismShade would show before loading into it.
+game() {
+   local game_command="${2:-help}"
+
+   case "$game_command" in
+      inspect)
+         if [[ $# -lt 3 ]]; then
+            echo "usage: tools/psdev game inspect [--json] <Game.app>..." >&2
+            exit 2
+         fi
+         launcher_toolchain
+         (cd "$LAUNCHER_DIRECTORY/src-tauri" && cargo run --quiet --example inspect_game -- "${@:3}")
+         ;;
+      guard)
+         if [[ $# -lt 3 ]]; then
+            echo "usage: tools/psdev game guard <Game executable path>..." >&2
+            exit 2
+         fi
+         games_toolchain
+         (cd "$GAMES_DIRECTORY/src-tauri" && cargo run --quiet --example guard_game -- "${@:3}")
+         ;;
+      *)
+         echo "usage: tools/psdev game {inspect [--json] <Game.app>...|guard <Game executable path>...}" >&2
+         exit 2
+         ;;
+   esac
+}
+
+case "$COMMAND" in
+   build)
+      build
+      ;;
+   test)
+      test_project
+      ;;
+   verify)
+      verify
+      ;;
+   run|dev-run)
+      run "$@"
+      ;;
+   loader)
+      loader "$@"
+      ;;
+   launcher)
+      launcher "$@"
+      ;;
+   games)
+      games "$@"
+      ;;
+   preview)
+      preview "$@"
+      ;;
+   game)
+      game "$@"
+      ;;
+   clean)
+      if [[ -d "$BUILD_DIRECTORY" ]]; then
+         cmake --build "$BUILD_DIRECTORY" --target clean
+      fi
+      ;;
+   help|-h|--help)
+      echo "usage: tools/psdev {build|test|verify|run|dev-run|loader|launcher|games|game|preview|clean}"
+      ;;
+   *)
+      echo "error: unknown command $COMMAND" >&2
+      exit 2
+      ;;
+esac
