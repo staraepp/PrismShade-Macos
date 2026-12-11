@@ -2,21 +2,31 @@
 
 #import <MetalFX/MetalFX.h>
 
+// MetalFX frame interpolation first shipped in the macOS 26 SDK. A build made with an older SDK
+// has no such types, so it is made without them and reports frame generation as unavailable.
+#ifndef PS_METALFX_FRAME_INTERPOLATION
+#if defined(__MAC_26_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0
+#define PS_METALFX_FRAME_INTERPOLATION 1
+#else
+#define PS_METALFX_FRAME_INTERPOLATION 0
+#endif
+#endif
+
 #include <algorithm>
 #include <cmath>
 
 namespace {
 
 // Farther apart than this, two frames are not neighbours: the game stalled or loaded.
-constexpr double kMaximumSecondsBetweenFrames = 0.1;
+[[maybe_unused]] constexpr double kMaximumSecondsBetweenFrames = 0.1;
 
 // A camera that turns or moves this much between two frames has cut to another view.
-constexpr float kCutCosine = 0.7071068f;
-constexpr float kCutDistance = 64.0f;
-constexpr float kCutProjectionRatio = 1.25f;
+[[maybe_unused]] constexpr float kCutCosine = 0.7071068f;
+[[maybe_unused]] constexpr float kCutDistance = 64.0f;
+[[maybe_unused]] constexpr float kCutProjectionRatio = 1.25f;
 
 // Roblox's projection has no far plane; MetalFX takes a finite one.
-constexpr float kFarPlane = 100000.0f;
+[[maybe_unused]] constexpr float kFarPlane = 100000.0f;
 
 const char *kMotionSource = R"(
 #include <metal_stdlib>
@@ -119,7 +129,7 @@ void camera_position(const PSFrameCamera &camera, float position[3]) {
    }
 }
 
-bool is_cut(const PSFrameCamera &previous, const PSFrameCamera &current) {
+[[maybe_unused]] bool is_cut(const PSFrameCamera &previous, const PSFrameCamera &current) {
    float facing = dot3(previous.worldToView + 8, current.worldToView + 8);
    float previous_position[3];
    float current_position[3];
@@ -188,6 +198,7 @@ PSFrameGen *ps_frame_gen_create(id<MTLDevice> device, std::string &problem) {
       return nullptr;
    }
 
+#if PS_METALFX_FRAME_INTERPOLATION
    if (@available(macOS 26.0, *)) {
       if (![MTLFXFrameInterpolatorDescriptor supportsDevice:device]) {
          problem = std::string("MetalFX frame interpolation does not support ") + device.name.UTF8String;
@@ -199,6 +210,11 @@ PSFrameGen *ps_frame_gen_create(id<MTLDevice> device, std::string &problem) {
 
       return nullptr;
    }
+#else
+   problem = "this build was made without the macOS 26 SDK, which frame generation needs";
+
+   return nullptr;
+#endif
 
    NSError *error = nil;
    id<MTLLibrary> library = [device newLibraryWithSource:@(kMotionSource) options:nil error:&error];
@@ -242,6 +258,8 @@ void ps_frame_gen_set_zero_motion(PSFrameGen *frame_gen, bool zero_motion) {
    }
 }
 
+#if PS_METALFX_FRAME_INTERPOLATION
+
 namespace {
 
 id<MTLTexture> make_private(id<MTLDevice> device, MTLPixelFormat format, NSUInteger width, NSUInteger height,
@@ -270,9 +288,11 @@ bool prepare(PSFrameGen &frame_gen, id<MTLTexture> color, id<MTLTexture> depth) 
    descriptor.outputWidth = color.width;
    descriptor.outputHeight = color.height;
 
+#if defined(__MAC_27_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_27_0
    if (@available(macOS 27.0, *)) {
       descriptor.requiresPrevColorTexture = YES;
    }
+#endif
 
    id<MTLFXFrameInterpolator> interpolator = [descriptor newFrameInterpolatorWithDevice:frame_gen.device];
 
@@ -344,6 +364,8 @@ void encode_motion(PSFrameGen &frame_gen, id<MTLCommandBuffer> command_buffer, i
 
 }  // namespace
 
+#endif
+
 PSFrameGenVerdict ps_frame_gen_encode(PSFrameGen *frame_gen, id<MTLCommandBuffer> command_buffer,
                                       const PSFrameGenFrame &frame, id<MTLTexture> *generated) {
    *generated = nil;
@@ -367,6 +389,7 @@ PSFrameGenVerdict ps_frame_gen_encode(PSFrameGen *frame_gen, id<MTLCommandBuffer
       return PSFrameGenVerdict::no_camera;
    }
 
+#if PS_METALFX_FRAME_INTERPOLATION
    if (@available(macOS 26.0, *)) {
       bool same_shape = frame_gen->interpolator != nil && frame.color.pixelFormat == frame_gen->color_format
          && frame.color.width == frame_gen->color_width && frame.color.height == frame_gen->color_height
@@ -442,6 +465,7 @@ PSFrameGenVerdict ps_frame_gen_encode(PSFrameGen *frame_gen, id<MTLCommandBuffer
 
       return verdict;
    }
+#endif
 
    return PSFrameGenVerdict::unsupported;
 }
