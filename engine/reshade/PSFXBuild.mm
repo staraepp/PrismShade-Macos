@@ -759,17 +759,28 @@ bool build_compute_pass(BuildState &state, const reshadefx::pass &pass, PSFXBuil
       return false;
    }
 
+   const uint64_t thread_count = static_cast<uint64_t>(entry->threads[0]) * entry->threads[1] * entry->threads[2];
+
+   // A kernel that shares work across its whole group, such as a tile-wide prefix sum, cannot be
+   // split into smaller groups. Without this hint the compiler allocates registers freely and
+   // may leave a heavy kernel with a lower group limit than the one the effect declared. Naming
+   // the declared size makes it fit the kernel to that size instead.
+   MTLComputePipelineDescriptor *pipeline_descriptor = [[MTLComputePipelineDescriptor alloc] init];
+   pipeline_descriptor.computeFunction = function;
+   pipeline_descriptor.maxTotalThreadsPerThreadgroup = static_cast<NSUInteger>(thread_count);
+
    NSError *error = nil;
    built.compute = true;
-   built.compute_pipeline = [state.config.device newComputePipelineStateWithFunction:function error:&error];
+   built.compute_pipeline = [state.config.device newComputePipelineStateWithDescriptor:pipeline_descriptor
+                                                                               options:MTLPipelineOptionNone
+                                                                            reflection:nil
+                                                                                 error:&error];
 
    if (built.compute_pipeline == nil) {
       state.errors += "error: " + pass.cs_entry_point + ": " + describe(error) + "\n";
 
       return false;
    }
-
-   const uint64_t thread_count = static_cast<uint64_t>(entry->threads[0]) * entry->threads[1] * entry->threads[2];
 
    if (thread_count > built.compute_pipeline.maxTotalThreadsPerThreadgroup) {
       state.errors += "error: " + pass.cs_entry_point + ": " + std::to_string(thread_count)
